@@ -3,162 +3,174 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Interactive room: A.R.G. prototype</title>
+<title>The Last Human Song · interactive room demo</title>
 <link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Playfair+Display:wght@700;900&family=Old+Standard+TT:ital@0;1&display=swap" rel="stylesheet">
 <style>
-  :root { --neon:#ff3fa4; --cyan:#3ff2ff; --amber:#ffb347; --bg:#07060d; --ink:#e9e4ff; }
+  :root { --neon:#ff4fb0; --cyan:#53f3ff; --amber:#ffb85c; --green:#52ff9e; --bg:#06050b; --ink:#efe9ff; }
   * { box-sizing:border-box; }
-  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:"Courier New",ui-monospace,monospace; overflow:hidden; }
-  .bar { position:fixed; top:0; left:0; right:0; z-index:5; display:flex; justify-content:space-between; gap:12px; padding:8px 14px; font-size:12px; background:rgba(7,6,13,.85); border-bottom:1px solid #2a2340; }
-  .bar b { color:var(--cyan); }
-  .stage { position:absolute; inset:34px 0 0 0; display:flex; align-items:center; justify-content:center; }
-  svg.room { width:100%; height:100%; max-width:1400px; }
-  .hot { cursor:pointer; transition:filter .2s; }
-  .hot:hover, .hot:focus { filter:drop-shadow(0 0 6px var(--cyan)) drop-shadow(0 0 14px var(--cyan)); outline:none; }
-  .hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); font-size:13px; color:#a99fd0; background:rgba(7,6,13,.8); padding:6px 12px; border:1px solid #2a2340; border-radius:4px; z-index:4; }
-  .modal { position:fixed; inset:0; z-index:10; display:none; align-items:center; justify-content:center; background:rgba(3,2,8,.82); }
-  .modal.on { display:flex; }
-  .close { position:absolute; top:14px; right:18px; font-size:26px; background:none; border:0; color:var(--ink); cursor:pointer; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:"VT323",ui-monospace,monospace; overflow:hidden; }
+  /* the room keeps 16:9 and fits the screen */
+  .room { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(100vw, calc(100vh * 16 / 9)); aspect-ratio:16/9; background:url(arg/room.jpg) center/cover; }
+  .room::after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55)); }
+  .rain { position:absolute; left:27%; top:10.5%; width:46%; height:54%; pointer-events:none; overflow:hidden; opacity:.35; }
+  .rain i { position:absolute; top:-20%; width:1px; height:18%; background:linear-gradient(transparent, #cfc6ff); animation:fall linear infinite; }
+  @keyframes fall { to { transform:translateY(700%); } }
+  /* hotspots */
+  .spot { position:absolute; background:transparent; border:0; padding:0; color:inherit; font:inherit; border-radius:14px; cursor:pointer; z-index:2; outline:none; transition:box-shadow .25s, background .25s; }
+  .spot:hover, .spot:focus-visible { background:rgba(83,243,255,.06); box-shadow:0 0 0 2px rgba(83,243,255,.7), 0 0 28px rgba(83,243,255,.45); }
+  .spot .dot { position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; background:var(--cyan); box-shadow:0 0 12px var(--cyan); }
+  .spot .dot::after { content:""; position:absolute; inset:0; border-radius:50%; border:2px solid var(--cyan); animation:pulse 2.2s infinite; }
+  .spot.seen .dot { background:var(--neon); box-shadow:0 0 12px var(--neon); opacity:.75; }
+  .spot.seen .dot::after { display:none; }
+  @keyframes pulse { 0%{transform:scale(.7);opacity:.9} 70%{transform:scale(2.2);opacity:0} 100%{opacity:0} }
+  .spot .tag { position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); white-space:nowrap; font-size:20px; padding:2px 10px; background:rgba(6,5,11,.85); border:1px solid rgba(83,243,255,.5); color:var(--cyan); border-radius:4px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .spot:hover .tag, .spot:focus-visible .tag { opacity:1; }
+  /* HUD */
+  .hud { position:fixed; top:12px; left:14px; right:14px; display:flex; justify-content:space-between; align-items:flex-start; z-index:5; pointer-events:none; }
+  .logo { font-family:"Playfair Display",serif; font-weight:900; font-size:22px; letter-spacing:.5px; text-shadow:0 0 14px rgba(255,79,176,.6); }
+  .logo small { display:block; font-family:"VT323",monospace; font-weight:normal; font-size:17px; color:#b7acdf; text-shadow:none; }
+  .clues { pointer-events:auto; width:min(320px,44vw); background:rgba(6,5,11,.78); border:1px solid #3a2f5c; border-radius:8px; padding:10px 12px; font-size:19px; backdrop-filter:blur(4px); }
+  .clues b { color:var(--neon); font-weight:normal; letter-spacing:1px; }
+  .clues ol { margin:6px 0 0; padding-left:20px; color:#d9d2f5; }
+  .clues li.empty { color:#6f6694; list-style:none; margin-left:-20px; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%) translateY(20px); opacity:0; transition:.3s; z-index:20; font-size:22px; background:rgba(6,5,11,.9); border:1px solid var(--neon); color:var(--ink); padding:8px 16px; border-radius:6px; max-width:90vw; text-align:center; }
+  .toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
+  /* modals */
+  .modal { position:fixed; inset:0; z-index:10; display:none; align-items:center; justify-content:center; background:rgba(3,2,8,.78); backdrop-filter:blur(3px); }
+  .modal.on { display:flex; animation:fade .25s; }
+  @keyframes fade { from{opacity:0} }
+  .close { position:absolute; top:14px; right:20px; font-size:34px; background:none; border:0; color:var(--ink); cursor:pointer; font-family:inherit; }
+  /* intro */
+  .intro { max-width:560px; padding:30px 34px; text-align:center; background:linear-gradient(160deg,#160f2a,#0b0816); border:1px solid #4b3a7a; border-radius:12px; box-shadow:0 0 60px rgba(255,79,176,.25); }
+  .intro h1 { font-family:"Playfair Display",serif; font-weight:900; font-size:38px; margin:0 0 6px; color:#fff; text-shadow:0 0 18px rgba(255,79,176,.7); }
+  .intro p { font-size:23px; line-height:1.25; color:#d9d2f5; margin:10px 0; }
+  .intro .how { text-align:left; display:inline-block; font-size:22px; color:var(--cyan); margin:8px 0 14px; }
+  .btn { font-family:inherit; font-size:24px; padding:8px 22px; background:var(--neon); color:#12061a; border:0; border-radius:6px; cursor:pointer; box-shadow:0 0 22px rgba(255,79,176,.6); }
+  .note { font-size:17px; color:#7f76a6; margin-top:14px; }
   /* radio */
-  .radio { width:min(520px,92vw); background:#2b1d14; border:3px solid #5a3a22; border-radius:14px; padding:22px; box-shadow:0 0 40px rgba(255,179,71,.15); }
-  .dial { background:#120c08; border:2px solid #6b4a2c; border-radius:6px; padding:14px; text-align:center; color:var(--amber); text-shadow:0 0 8px var(--amber); }
-  .freq { font-size:34px; letter-spacing:2px; }
-  .station { font-size:13px; margin-top:4px; min-height:18px; }
-  .ctrls { display:flex; justify-content:space-between; align-items:center; margin-top:16px; gap:10px; }
-  .knob { width:54px; height:54px; border-radius:50%; background:radial-gradient(#8a6440,#3b2616); border:2px solid #a87c50; color:#fff; font-size:20px; cursor:pointer; }
-  .power { padding:8px 14px; background:#120c08; color:var(--amber); border:1px solid #6b4a2c; border-radius:4px; cursor:pointer; font-family:inherit; }
-  .bars { display:flex; gap:3px; height:34px; align-items:flex-end; }
-  .bars i { width:6px; background:var(--amber); opacity:.8; height:4px; transition:height .08s; }
+  .radio { width:min(560px,94vw); padding:22px; border-radius:18px; background:linear-gradient(180deg,#7a4a26,#4a2a14); border:3px solid #a8743f; box-shadow:inset 0 2px 0 rgba(255,255,255,.15), 0 20px 60px rgba(0,0,0,.7), 0 0 50px rgba(255,184,92,.15); }
+  .dial { position:relative; background:radial-gradient(ellipse at center,#3a2410,#140b04); border:3px solid #c79a5c; border-radius:10px; padding:16px 14px 12px; text-align:center; color:var(--amber); text-shadow:0 0 10px var(--amber); overflow:hidden; }
+  .scale { display:flex; justify-content:space-between; font-size:16px; color:#c79a5c; text-shadow:none; padding:0 6px; }
+  .needle { position:absolute; top:6px; bottom:6px; width:3px; background:#ff5a3a; box-shadow:0 0 8px #ff5a3a; left:10%; transition:left .5s cubic-bezier(.5,1.6,.4,1); }
+  .freq { font-size:52px; line-height:1; margin-top:6px; }
+  .station { font-size:22px; min-height:26px; }
+  .ctrls { display:flex; justify-content:space-between; align-items:center; margin-top:18px; gap:10px; }
+  .knob { width:62px; height:62px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#d9a86a,#6b4220 70%); border:2px solid #e0b47a; color:#2a1606; font-size:28px; cursor:pointer; box-shadow:0 4px 10px rgba(0,0,0,.5); font-family:inherit; }
+  .knob:active { transform:rotate(25deg); }
+  .power { font-family:inherit; font-size:22px; padding:8px 16px; background:#1c1006; color:var(--amber); border:1px solid #c79a5c; border-radius:6px; cursor:pointer; }
+  .power.on { box-shadow:0 0 16px rgba(255,184,92,.6); }
+  .bars { display:flex; gap:3px; height:40px; align-items:flex-end; }
+  .bars i { width:6px; background:var(--amber); opacity:.85; height:4px; border-radius:2px; box-shadow:0 0 6px var(--amber); transition:height .08s; }
+  .tip { text-align:center; margin-top:12px; font-size:19px; color:#f1d7b0; }
   /* newspaper */
-  .paper { width:min(560px,92vw); height:min(640px,82vh); perspective:1600px; position:relative; }
-  .page { position:absolute; inset:0; background:#e8dfc8; color:#1c1810; padding:28px 30px; font-family:Georgia,serif; transform-origin:left center; transition:transform .7s ease; backface-visibility:hidden; box-shadow:0 10px 40px rgba(0,0,0,.6); overflow:hidden; }
-  .page.turned { transform:rotateY(-180deg); }
-  .mast { text-align:center; border-bottom:3px double #1c1810; padding-bottom:6px; font-size:30px; font-weight:bold; letter-spacing:1px; }
-  .date { text-align:center; font-size:12px; border-bottom:1px solid #1c1810; padding:4px 0; margin-bottom:12px; }
-  .page h2 { font-size:24px; margin:8px 0; line-height:1.15; }
-  .page p { font-size:14px; line-height:1.5; margin:8px 0; }
-  .classified { border:1px solid #1c1810; padding:10px; margin-top:14px; font-size:13px; }
-  .turn { position:absolute; bottom:14px; right:18px; font-family:inherit; background:#1c1810; color:#e8dfc8; border:0; padding:6px 12px; cursor:pointer; }
-  .turn.back { right:auto; left:18px; }
+  .paper { width:min(600px,94vw); height:min(700px,86vh); perspective:1800px; position:relative; }
+  .page { position:absolute; inset:0; padding:26px 30px; color:#1d1710; font-family:"Old Standard TT",Georgia,serif; transform-origin:left center; transition:transform .8s cubic-bezier(.6,.05,.3,1); backface-visibility:hidden; overflow:hidden;
+    background:radial-gradient(ellipse at 30% 20%,#f1e6cb,#e0d1ab 60%,#cdb98d); box-shadow:0 18px 60px rgba(0,0,0,.7); }
+  .page::before { content:""; position:absolute; inset:0; pointer-events:none; background:repeating-linear-gradient(0deg,rgba(0,0,0,.025) 0 1px,transparent 1px 3px); }
+  .page.turned { transform:rotateY(-170deg); }
+  .mast { text-align:center; font-family:"Playfair Display",serif; font-weight:900; font-size:clamp(30px,6vw,46px); letter-spacing:1px; border-bottom:4px double #1d1710; padding-bottom:4px; }
+  .date { display:flex; justify-content:space-between; font-size:13px; border-bottom:1px solid #1d1710; padding:4px 0; margin-bottom:12px; text-transform:uppercase; letter-spacing:1px; }
+  .page h2 { font-family:"Playfair Display",serif; font-size:clamp(24px,4.6vw,34px); line-height:1.05; margin:6px 0 10px; }
+  .cols { columns:2; column-gap:22px; font-size:15px; line-height:1.45; }
+  .cols p { margin:0 0 8px; }
+  .photo { height:120px; margin:4px 0 12px; background:linear-gradient(180deg,#5a5040,#2c261d); filter:grayscale(1) contrast(1.1); display:flex; align-items:flex-end; padding:6px 8px; color:#e8ddc0; font-style:italic; font-size:13px; }
+  .classified { border:1px solid #1d1710; padding:10px 12px; margin-top:12px; font-size:15px; line-height:1.4; }
+  .classified.key { background:rgba(255,230,120,.35); box-shadow:0 0 0 2px rgba(200,40,40,.6); }
+  .turn { position:absolute; bottom:14px; right:16px; font-family:"VT323",monospace; font-size:20px; background:#1d1710; color:#f1e6cb; border:0; padding:6px 14px; cursor:pointer; border-radius:3px; }
+  .turn.back { right:auto; left:16px; }
   /* lockbox */
-  .lock { width:min(360px,92vw); background:#14141c; border:2px solid #3c3c55; border-radius:10px; padding:22px; text-align:center; }
-  .screen { background:#031a12; color:#41ff9b; font-size:30px; letter-spacing:10px; padding:12px; border-radius:4px; text-shadow:0 0 8px #41ff9b; min-height:58px; }
+  .lock { width:min(380px,94vw); padding:22px; border-radius:12px; text-align:center; background:linear-gradient(160deg,#3b3d44,#1f2026); border:3px solid #6b6e78; box-shadow:inset 0 2px 0 rgba(255,255,255,.12), 0 20px 60px rgba(0,0,0,.7); }
+  .lock h3 { margin:0 0 10px; font-weight:normal; font-size:22px; color:#aab0bd; letter-spacing:2px; }
+  .screen { background:#021a0e; color:var(--green); font-size:46px; letter-spacing:14px; padding:8px 0 4px; border-radius:6px; text-shadow:0 0 12px var(--green); border:2px solid #0f3b22; }
   .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px; }
-  .pad button { padding:14px 0; font-size:20px; font-family:inherit; background:#24243a; color:var(--ink); border:1px solid #3c3c55; border-radius:6px; cursor:pointer; }
-  .pad button:active { background:#3a3a5c; }
-  .msg { margin-top:12px; font-size:13px; min-height:36px; color:#a99fd0; }
+  .pad button { padding:12px 0; font-size:28px; font-family:inherit; background:linear-gradient(180deg,#4a4d57,#2e3037); color:#eef; border:1px solid #6b6e78; border-radius:8px; cursor:pointer; box-shadow:0 3px 0 #15161a; }
+  .pad button:active { transform:translateY(2px); box-shadow:0 1px 0 #15161a; }
+  .msg { margin-top:12px; font-size:20px; min-height:48px; color:#c9cfdb; line-height:1.2; }
   .shake { animation:shake .35s; }
-  @keyframes shake { 25%{transform:translateX(-8px)} 50%{transform:translateX(8px)} 75%{transform:translateX(-4px)} }
-  .unlocked { color:var(--neon); text-shadow:0 0 10px var(--neon); }
-  @keyframes flicker { 0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:.4} 94%{opacity:1} 97%{opacity:.6} }
-  .flick { animation:flicker 4s infinite; }
+  @keyframes shake { 25%{transform:translateX(-10px)} 50%{transform:translateX(10px)} 75%{transform:translateX(-5px)} }
+  .open { color:var(--neon); text-shadow:0 0 14px var(--neon); letter-spacing:6px; }
+  .tape { margin:14px auto 0; width:220px; padding:12px; border-radius:6px; background:linear-gradient(180deg,#2a2440,#171225); border:1px solid var(--neon); box-shadow:0 0 24px rgba(255,79,176,.5); font-size:20px; color:#fff; }
+  @media (max-width:700px) { .clues { font-size:16px; width:52vw; } .logo { font-size:17px; } .spot .dot { width:12px; height:12px; } }
 </style>
 </head>
 <body>
-<div class="bar"><span><b>A.R.G. room prototype</b> · placeholder art, the artist's graphics replace each layer</span><span id="prog">Found: 0 / 3</span></div>
 
-<div class="stage">
-<svg class="room" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-label="Interactive room">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b0b3a"/><stop offset="1" stop-color="#5a1650"/></linearGradient>
-    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15101f"/><stop offset="1" stop-color="#0c0914"/></linearGradient>
-    <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2618"/><stop offset="1" stop-color="#1e130c"/></linearGradient>
-  </defs>
-  <rect width="1600" height="900" fill="url(#wall)"/>
-  <!-- window with city -->
-  <rect x="560" y="80" width="560" height="360" fill="url(#sky)" stroke="#2c2340" stroke-width="10"/>
-  <g fill="#0b0716">
-    <rect x="580" y="260" width="60" height="180"/><rect x="650" y="210" width="50" height="230"/><rect x="710" y="290" width="70" height="150"/>
-    <rect x="790" y="170" width="90" height="270"/><rect x="890" y="240" width="50" height="200"/><rect x="950" y="200" width="80" height="240"/><rect x="1040" y="280" width="60" height="160"/>
-  </g>
-  <text x="990" y="232" text-anchor="middle" fill="#ff3fa4" font-size="20" class="flick" font-family="Courier New">HALCYON</text>
-  <line x1="840" y1="80" x2="840" y2="440" stroke="#2c2340" stroke-width="6"/><line x1="560" y1="260" x2="1120" y2="260" stroke="#2c2340" stroke-width="6"/>
-
-  <!-- poster: links out -->
-  <g class="hot" id="poster" tabindex="0" role="button" aria-label="Poster, opens an external site">
-    <rect x="170" y="120" width="250" height="340" fill="#1d1430" stroke="#ff3fa4" stroke-width="3"/>
-    <text x="295" y="190" text-anchor="middle" fill="#ff3fa4" font-size="30" font-family="Courier New" font-weight="bold">HUMANS</text>
-    <text x="295" y="228" text-anchor="middle" fill="#ff3fa4" font-size="30" font-family="Courier New" font-weight="bold">STILL</text>
-    <text x="295" y="266" text-anchor="middle" fill="#ff3fa4" font-size="30" font-family="Courier New" font-weight="bold">PLAY</text>
-    <circle cx="295" cy="350" r="52" fill="none" stroke="#3ff2ff" stroke-width="3"/><circle cx="295" cy="350" r="12" fill="#3ff2ff"/>
-    <text x="295" y="440" text-anchor="middle" fill="#a99fd0" font-size="14" font-family="Courier New">tour.example</text>
-  </g>
-
-  <!-- desk -->
-  <rect x="80" y="610" width="1440" height="40" fill="#4a3020"/>
-  <rect x="80" y="650" width="1440" height="250" fill="url(#desk)"/>
-
-  <!-- radio -->
-  <g class="hot" id="radio" tabindex="0" role="button" aria-label="Radio">
-    <rect x="200" y="470" width="300" height="140" rx="16" fill="#5a3a22" stroke="#a87c50" stroke-width="3"/>
-    <rect x="222" y="492" width="150" height="96" rx="8" fill="#2b1d14"/>
-    <g stroke="#a87c50" stroke-width="2">
-      <line x1="234" y1="506" x2="360" y2="506"/><line x1="234" y1="522" x2="360" y2="522"/><line x1="234" y1="538" x2="360" y2="538"/><line x1="234" y1="554" x2="360" y2="554"/><line x1="234" y1="570" x2="360" y2="570"/>
-    </g>
-    <rect x="390" y="494" width="92" height="34" rx="4" fill="#120c08"/>
-    <text id="minifreq" x="436" y="518" text-anchor="middle" fill="#ffb347" font-size="16" font-family="Courier New">OFF</text>
-    <circle cx="412" cy="568" r="18" fill="#3b2616" stroke="#a87c50" stroke-width="2"/><circle cx="460" cy="568" r="18" fill="#3b2616" stroke="#a87c50" stroke-width="2"/>
-    <line x1="450" y1="470" x2="530" y2="380" stroke="#a87c50" stroke-width="3"/>
-  </g>
-
-  <!-- newspaper stack -->
-  <g class="hot" id="paper" tabindex="0" role="button" aria-label="Old newspaper">
-    <rect x="660" y="575" width="260" height="40" fill="#cfc4a8" transform="rotate(-4 790 595)"/>
-    <rect x="670" y="560" width="250" height="40" fill="#e8dfc8" transform="rotate(3 795 580)"/>
-    <text x="795" y="588" text-anchor="middle" fill="#1c1810" font-size="15" font-family="Georgia" font-weight="bold" transform="rotate(3 795 580)">THE MERIDIAN DAILY</text>
-  </g>
-
-  <!-- lockbox -->
-  <g class="hot" id="box" tabindex="0" role="button" aria-label="Locked box">
-    <rect x="1120" y="490" width="230" height="120" rx="6" fill="#22222f" stroke="#55557a" stroke-width="3"/>
-    <rect x="1140" y="510" width="110" height="40" rx="3" fill="#031a12"/>
-    <text id="boxscreen" x="1195" y="537" text-anchor="middle" fill="#41ff9b" font-size="18" font-family="Courier New">LOCKED</text>
-    <circle cx="1305" cy="550" r="24" fill="#33334a" stroke="#77779a" stroke-width="3"/>
-    <rect x="1140" y="565" width="110" height="28" rx="3" fill="#2c2c40"/>
-  </g>
-</svg>
+<div class="room" id="room">
+  <div class="rain" id="rain"></div>
+  <button class="spot" id="sRadio" style="left:10%;top:54%;width:25.5%;height:30%" aria-label="Radio"><span class="dot"></span><span class="tag">Radio</span></button>
+  <button class="spot" id="sPaper" style="left:36%;top:73%;width:25%;height:17%" aria-label="Newspaper"><span class="dot"></span><span class="tag">Newspaper</span></button>
+  <button class="spot" id="sBox" style="left:74%;top:65.5%;width:18%;height:19%" aria-label="Locked box"><span class="dot"></span><span class="tag">Locked box</span></button>
+  <button class="spot" id="sPoster" style="left:6%;top:10%;width:15.5%;height:39%" aria-label="Poster"><span class="dot"></span><span class="tag">Tour poster ↗</span></button>
+  <button class="spot" id="sTower" style="left:55.5%;top:10%;width:7.5%;height:30%" aria-label="Halcyon Tower"><span class="dot"></span><span class="tag">Halcyon Tower</span></button>
 </div>
-<div class="hint" id="hint">Click things in the room. Something here is locked.</div>
 
-<!-- radio modal -->
-<div class="modal" id="mRadio"><button class="close" data-close>&times;</button>
-  <div class="radio">
-    <div class="dial"><div class="freq" id="freq">--.-</div><div class="station" id="station">Turn it on</div></div>
-    <div class="ctrls">
-      <button class="knob" id="prev" aria-label="Previous channel">&lsaquo;</button>
-      <div class="bars" id="bars"></div>
-      <button class="power" id="power">POWER</button>
-      <button class="knob" id="next" aria-label="Next channel">&rsaquo;</button>
-    </div>
+<div class="hud">
+  <div class="logo">The Last Human Song<small>interactive room · demo</small></div>
+  <div class="clues"><b>CLUES</b><ol id="clues"><li class="empty">Nothing yet. Look around.</li></ol></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- intro -->
+<div class="modal on" id="mIntro">
+  <div class="intro">
+    <h1>The Last Human Song</h1>
+    <p>Halcyon just bought the last record label. Every song made by people is being erased.</p>
+    <p>Someone hid one song in this room, inside a locked box.</p>
+    <div class="how">› Click the glowing spots<br>› Read the paper, listen to the radio<br>› Find the 4-digit code</div><br>
+    <button class="btn" id="enter">Enter the room</button>
+    <div class="note">Demo with sample art. In the real site the artist's drawing replaces the image and the clickable spots follow each object.</div>
   </div>
 </div>
 
-<!-- newspaper modal -->
+<!-- radio -->
+<div class="modal" id="mRadio"><button class="close" data-close>&times;</button>
+  <div class="radio">
+    <div class="dial">
+      <div class="scale"><span>88</span><span>92</span><span>96</span><span>100</span><span>104</span><span>108</span></div>
+      <div class="needle" id="needle"></div>
+      <div class="freq" id="freq">--.-</div>
+      <div class="station" id="station">Press power</div>
+    </div>
+    <div class="ctrls">
+      <button class="knob" id="prev" aria-label="Previous station">‹</button>
+      <div class="bars" id="bars"></div>
+      <button class="power" id="power">POWER</button>
+      <button class="knob" id="next" aria-label="Next station">›</button>
+    </div>
+    <div class="tip">Turn the knobs to change the station.</div>
+  </div>
+</div>
+
+<!-- newspaper -->
 <div class="modal" id="mPaper"><button class="close" data-close>&times;</button>
   <div class="paper">
     <div class="page" id="p2" style="z-index:1">
-      <div class="mast">THE MERIDIAN DAILY</div><div class="date">Page 2 · Classifieds</div>
-      <h2>City council approves silence ordinance</h2>
-      <p>Live music in public squares will need a Halcyon license from next month. Street players say the fee is higher than a month of rent.</p>
-      <div class="classified"><b>LOST:</b> my grandfather's cassette, the one with the songs they took off the air. The box it sits in only opens for the station that never sleeps. Reward.</div>
-      <div class="classified"><b>WANTED:</b> anyone who still remembers how a guitar sounds in a room. Ask for M. at the record shop.</div>
-      <button class="turn back" id="back">&lsaquo; front page</button>
+      <div class="mast">The Meridian Daily</div>
+      <div class="date"><span>Page 2</span><span>Classifieds</span></div>
+      <h2>Council approves the silence ordinance</h2>
+      <div class="cols"><p>Live music in public squares will need a Halcyon license from next month. Street players say the fee costs more than a month of rent.</p><p>The record shop on 9th Street closed its doors on Friday. The owner left a note in the window: "See you on the radio."</p></div>
+      <div class="classified key"><b>LOST:</b> my grandfather's cassette, the one with the songs they took off the air. The box it sits in only opens for <i>the station that never sleeps</i>. Reward.</div>
+      <div class="classified"><b>WANTED:</b> anyone who still remembers how a guitar sounds in a small room. Ask for M. at the old record shop.</div>
+      <button class="turn back" id="back">‹ front page</button>
     </div>
     <div class="page" id="p1" style="z-index:2">
-      <div class="mast">THE MERIDIAN DAILY</div><div class="date">Late edition · Price: 2 credits</div>
+      <div class="mast">The Meridian Daily</div>
+      <div class="date"><span>Late edition</span><span>Price: 2 credits</span></div>
       <h2>Halcyon buys the last record label</h2>
-      <p>Victor Vale's company closed the deal at midnight. Every human-made song in the catalog will be "retired" and replaced by tracks written by Halcyon's systems.</p>
-      <p>"People won't notice the difference," Vale told reporters. Outside, a crowd sang the old songs until the lights went out.</p>
-      <p>Pirate radio stations kept broadcasting through the night. One of them never stopped.</p>
-      <button class="turn" id="turn">turn page &rsaquo;</button>
+      <div class="photo">Crowd outside the label's offices, midnight.</div>
+      <div class="cols"><p>Victor Vale's company closed the deal at midnight. Every song in the catalog made by people will be "retired" and replaced by tracks written by Halcyon's systems.</p><p>"People won't notice the difference," Vale told reporters. Outside, a crowd sang the old songs until the street lights went out.</p><p>Pirate stations kept broadcasting through the night. One of them never stopped.</p></div>
+      <button class="turn" id="turn">turn the page ›</button>
     </div>
   </div>
 </div>
 
-<!-- lock modal -->
+<!-- lockbox -->
 <div class="modal" id="mBox"><button class="close" data-close>&times;</button>
   <div class="lock" id="lockbox">
-    <div class="screen" id="screen"></div>
+    <h3>ENTER CODE</h3>
+    <div class="screen" id="screen">____</div>
     <div class="pad" id="pad"></div>
     <div class="msg" id="msg">4 digits.</div>
   </div>
@@ -166,31 +178,48 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
-const found = new Set(JSON.parse(localStorage.getItem('arg-found') || '[]'));
-function mark(k) { found.add(k); localStorage.setItem('arg-found', JSON.stringify([...found])); $('#prog').textContent = 'Found: ' + found.size + ' / 3'; }
-$('#prog').textContent = 'Found: ' + found.size + ' / 3';
+const save = (k, v) => localStorage.setItem('lhs-' + k, v), load = (k) => localStorage.getItem('lhs-' + k);
+
+/* rain on the window */
+for (let i = 0; i < 40; i++) { const d = document.createElement('i'); d.style.left = Math.random() * 100 + '%'; d.style.animationDuration = (0.6 + Math.random() * 0.8) + 's'; d.style.animationDelay = (-Math.random() * 2) + 's'; $('#rain').appendChild(d); }
+
+/* modals */
 function open(id) { $(id).classList.add('on'); }
+function closeAll() { document.querySelectorAll('.modal.on').forEach((m) => { if (m.id !== 'mIntro') m.classList.remove('on'); }); }
 document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => b.parentElement.classList.remove('on'));
-document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) m.classList.remove('on'); }));
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.modal.on').forEach((m) => m.classList.remove('on')); });
-function hot(id, fn) { const el = document.getElementById(id); el.onclick = fn; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }; }
+document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m && m.id !== 'mIntro') m.classList.remove('on'); }));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
+$('#enter').onclick = () => $('#mIntro').classList.remove('on');
+if (location.hash === '#room' || load('entered')) $('#mIntro').classList.remove('on'); else save('entered', '1');
 
-/* external link */
-hot('poster', () => { mark('poster'); window.open('https://marinasdearaujo.github.io/moove-cases/', '_blank', 'noopener'); });
+let tt; function toast(t) { $('#toast').textContent = t; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 3200); }
 
-/* newspaper with page turn */
-hot('paper', () => { mark('paper'); open('#mPaper'); });
-$('#turn').onclick = () => { $('#p1').classList.add('turned'); setTimeout(() => { $('#p1').style.zIndex = 0; }, 350); };
+/* clue journal */
+const clues = JSON.parse(load('clues') || '[]');
+function renderClues() { $('#clues').innerHTML = clues.length ? clues.map((c) => '<li>' + c + '</li>').join('') : '<li class="empty">Nothing yet. Look around.</li>'; }
+function addClue(c) { if (clues.includes(c)) return; clues.push(c); save('clues', JSON.stringify(clues)); renderClues(); toast('New clue: ' + c); }
+renderClues();
+function seen(id) { document.getElementById(id).classList.add('seen'); save('seen-' + id, 1); }
+['sRadio','sPaper','sBox','sPoster','sTower'].forEach((id) => { if (load('seen-' + id)) document.getElementById(id).classList.add('seen'); });
+
+/* poster: links out */
+$('#sPoster').onclick = () => { seen('sPoster'); window.open('https://marinasdearaujo.github.io/moove-cases/', '_blank', 'noopener'); };
+/* tower: teaser */
+$('#sTower').onclick = () => { seen('sTower'); toast('Halcyon Tower. ACCESS DENIED. Come back when the album drops.'); };
+
+/* newspaper */
+$('#sPaper').onclick = () => { seen('sPaper'); open('#mPaper'); };
+$('#turn').onclick = () => { $('#p1').classList.add('turned'); setTimeout(() => { $('#p1').style.zIndex = 0; addClue('The box opens for "the station that never sleeps".'); }, 450); };
 $('#back').onclick = () => { $('#p1').style.zIndex = 2; requestAnimationFrame(() => $('#p1').classList.remove('turned')); };
 
-/* radio: channels generated live with Web Audio (the real site streams the album tracks) */
+/* radio: stations made live with Web Audio (the real site streams the album tracks) */
 const CH = [
-  { f: '88.1', name: 'HUMAN RADIO · live from the basement', notes: [220, 277, 330, 440, 330, 277], type: 'triangle', step: 0.22 },
-  { f: '96.5', name: 'HALCYON FM · approved music only', notes: [440, 440, 440, 440], type: 'sine', step: 0.5 },
-  { f: '104.7', name: 'THE STATION THAT NEVER SLEEPS', notes: [110, 0, 165, 0, 147, 0, 98, 0], type: 'sawtooth', step: 0.35 },
+  { f: '88.1', name: 'Human Radio · live from a basement', pos: 4, notes: [220, 277, 330, 440, 330, 277], type: 'triangle', step: 0.22 },
+  { f: '96.5', name: 'Halcyon FM · approved music only', pos: 41, notes: [440, 440, 440, 440], type: 'sine', step: 0.5 },
+  { f: '104.7', name: 'The station that never sleeps', pos: 83, notes: [110, 0, 165, 0, 147, 0, 98, 0], type: 'sawtooth', step: 0.35 },
 ];
 let ac, gain, timer, ch = 0, on = false, analyser;
-for (let i = 0; i < 12; i++) $('#bars').appendChild(document.createElement('i'));
+for (let i = 0; i < 14; i++) $('#bars').appendChild(document.createElement('i'));
 function audio() {
   if (ac) return;
   ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -198,17 +227,18 @@ function audio() {
   analyser = ac.createAnalyser(); analyser.fftSize = 64;
   gain.connect(analyser); analyser.connect(ac.destination);
   const data = new Uint8Array(analyser.frequencyBinCount);
-  (function draw() { analyser.getByteFrequencyData(data); document.querySelectorAll('#bars i').forEach((b, i) => b.style.height = (4 + data[i + 2] / 8) + 'px'); requestAnimationFrame(draw); })();
+  (function draw() { analyser.getByteFrequencyData(data); document.querySelectorAll('#bars i').forEach((b, i) => b.style.height = (4 + data[i + 2] / 7) + 'px'); requestAnimationFrame(draw); })();
 }
 function staticBurst() {
   const len = ac.sampleRate * 0.35, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
   const s = ac.createBufferSource(); s.buffer = buf; s.connect(gain); s.start();
 }
-function play() {
+function tune() {
   clearInterval(timer);
   const c = CH[ch]; let i = 0;
-  $('#freq').textContent = c.f; $('#station').textContent = c.name; $('#minifreq').textContent = c.f;
+  $('#freq').textContent = c.f; $('#station').textContent = c.name; $('#needle').style.left = c.pos + '%';
+  if (ch === 2) addClue('104.7 is "the station that never sleeps".');
   staticBurst();
   setTimeout(() => {
     timer = setInterval(() => {
@@ -221,38 +251,36 @@ function play() {
     }, c.step * 1000);
   }, 350);
 }
-hot('radio', () => { mark('radio'); open('#mRadio'); });
+$('#sRadio').onclick = () => { seen('sRadio'); open('#mRadio'); };
 $('#power').onclick = () => {
-  audio(); on = !on;
-  if (on) { ac.resume(); play(); } else { clearInterval(timer); $('#freq').textContent = '--.-'; $('#station').textContent = 'Off'; $('#minifreq').textContent = 'OFF'; }
+  audio(); on = !on; $('#power').classList.toggle('on', on);
+  if (on) { ac.resume(); tune(); } else { clearInterval(timer); $('#freq').textContent = '--.-'; $('#station').textContent = 'Off'; }
 };
-$('#next').onclick = () => { if (!on) return; ch = (ch + 1) % CH.length; play(); };
-$('#prev').onclick = () => { if (!on) return; ch = (ch + CH.length - 1) % CH.length; play(); };
+$('#next').onclick = () => { if (!on) return toast('Press power first.'); ch = (ch + 1) % CH.length; tune(); };
+$('#prev').onclick = () => { if (!on) return toast('Press power first.'); ch = (ch + CH.length - 1) % CH.length; tune(); };
 
-/* locked box: the code is in the newspaper + radio */
+/* lockbox: in the real site the code is checked on the server */
 const CODE = '1047'; let entry = '';
-['1','2','3','4','5','6','7','8','9','C','0','OK'].forEach((k) => {
-  const b = document.createElement('button'); b.textContent = k; b.onclick = () => key(k); $('#pad').appendChild(b);
-});
+['1','2','3','4','5','6','7','8','9','C','0','OK'].forEach((k) => { const b = document.createElement('button'); b.textContent = k; b.onclick = () => key(k); $('#pad').appendChild(b); });
 function key(k) {
   if (k === 'C') entry = '';
   else if (k === 'OK') return check();
   else if (entry.length < 4) entry += k;
   $('#screen').textContent = entry.padEnd(4, '_');
 }
+function opened() {
+  $('#screen').innerHTML = '<span class="open">OPEN</span>';
+  $('#msg').innerHTML = 'Inside there is a cassette.<div class="tape">Track 01<br>The Last Human Song</div>';
+}
 function check() {
-  if (entry === CODE) {
-    $('#screen').innerHTML = '<span class="unlocked">OPEN</span>';
-    $('#msg').innerHTML = 'Inside: a cassette labeled <b>"Track 01: The Last Human Song"</b>. On the real site this is where a hidden track or the next clue unlocks.';
-    $('#boxscreen').textContent = 'OPEN'; localStorage.setItem('arg-open', '1');
-    $('#hint').textContent = 'You opened the box. The real game keeps going from here.';
-  } else {
+  if (entry === CODE) { save('open', 1); opened(); toast('You found the hidden song. In the real site, the next chapter unlocks here.'); }
+  else {
     $('#lockbox').classList.remove('shake'); void $('#lockbox').offsetWidth; $('#lockbox').classList.add('shake');
-    $('#msg').textContent = 'Wrong code. Maybe the newspaper knows something.'; entry = ''; $('#screen').textContent = '____';
+    $('#msg').textContent = clues.length ? 'Wrong code. Check your clues.' : 'Wrong code. Maybe the newspaper knows something.';
+    entry = ''; $('#screen').textContent = '____';
   }
 }
-hot('box', () => { open('#mBox'); entry = ''; $('#screen').textContent = localStorage.getItem('arg-open') ? 'OPEN' : '____'; });
-if (localStorage.getItem('arg-open')) $('#boxscreen').textContent = 'OPEN';
+$('#sBox').onclick = () => { seen('sBox'); open('#mBox'); entry = ''; if (load('open')) opened(); else { $('#screen').textContent = '____'; $('#msg').textContent = '4 digits.'; } };
 </script>
 </body>
 </html>
