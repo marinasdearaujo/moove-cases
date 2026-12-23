@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive room: A.R.G. prototype</title>
+<link rel="icon" href="favicon.png">
+<style>
+  :root { --neon:#ff3fa4; --cyan:#3ff2ff; --amber:#ffb347; --bg:#07060d; --ink:#e9e4ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:"Courier New",ui-monospace,monospace; overflow:hidden; }
+  .bar { position:fixed; top:0; left:0; right:0; z-index:5; display:flex; justify-content:space-between; gap:12px; padding:8px 14px; font-size:12px; background:rgba(7,6,13,.85); border-bottom:1px solid #2a2340; }
+  .bar b { color:var(--cyan); }
+  .stage { position:absolute; inset:34px 0 0 0; display:flex; align-items:center; justify-content:center; }
+  svg.room { width:100%; height:100%; max-width:1400px; }
+  .hot { cursor:pointer; transition:filter .2s; }
+  .hot:hover, .hot:focus { filter:drop-shadow(0 0 6px var(--cyan)) drop-shadow(0 0 14px var(--cyan)); outline:none; }
+  .hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); font-size:13px; color:#a99fd0; background:rgba(7,6,13,.8); padding:6px 12px; border:1px solid #2a2340; border-radius:4px; z-index:4; }
+  .modal { position:fixed; inset:0; z-index:10; display:none; align-items:center; justify-content:center; background:rgba(3,2,8,.82); }
+  .modal.on { display:flex; }
+  .close { position:absolute; top:14px; right:18px; font-size:26px; background:none; border:0; color:var(--ink); cursor:pointer; }
+  /* radio */
+  .radio { width:min(520px,92vw); background:#2b1d14; border:3px solid #5a3a22; border-radius:14px; padding:22px; box-shadow:0 0 40px rgba(255,179,71,.15); }
+  .dial { background:#120c08; border:2px solid #6b4a2c; border-radius:6px; padding:14px; text-align:center; color:var(--amber); text-shadow:0 0 8px var(--amber); }
+  .freq { font-size:34px; letter-spacing:2px; }
+  .station { font-size:13px; margin-top:4px; min-height:18px; }
+  .ctrls { display:flex; justify-content:space-between; align-items:center; margin-top:16px; gap:10px; }
+  .knob { width:54px; height:54px; border-radius:50%; background:radial-gradient(#8a6440,#3b2616); border:2px solid #a87c50; color:#fff; font-size:20px; cursor:pointer; }
+  .power { padding:8px 14px; background:#120c08; color:var(--amber); border:1px solid #6b4a2c; border-radius:4px; cursor:pointer; font-family:inherit; }
+  .bars { display:flex; gap:3px; height:34px; align-items:flex-end; }
+  .bars i { width:6px; background:var(--amber); opacity:.8; height:4px; transition:height .08s; }
+  /* newspaper */
+  .paper { width:min(560px,92vw); height:min(640px,82vh); perspective:1600px; position:relative; }
+  .page { position:absolute; inset:0; background:#e8dfc8; color:#1c1810; padding:28px 30px; font-family:Georgia,serif; transform-origin:left center; transition:transform .7s ease; backface-visibility:hidden; box-shadow:0 10px 40px rgba(0,0,0,.6); overflow:hidden; }
+  .page.turned { transform:rotateY(-180deg); }
+  .mast { text-align:center; border-bottom:3px double #1c1810; padding-bottom:6px; font-size:30px; font-weight:bold; letter-spacing:1px; }
+  .date { text-align:center; font-size:12px; border-bottom:1px solid #1c1810; padding:4px 0; margin-bottom:12px; }
+  .page h2 { font-size:24px; margin:8px 0; line-height:1.15; }
+  .page p { font-size:14px; line-height:1.5; margin:8px 0; }
+  .classified { border:1px solid #1c1810; padding:10px; margin-top:14px; font-size:13px; }
+  .turn { position:absolute; bottom:14px; right:18px; font-family:inherit; background:#1c1810; color:#e8dfc8; border:0; padding:6px 12px; cursor:pointer; }
+  .turn.back { right:auto; left:18px; }
+  /* lockbox */
+  .lock { width:min(360px,92vw); background:#14141c; border:2px solid #3c3c55; border-radius:10px; padding:22px; text-align:center; }
+  .screen { background:#031a12; color:#41ff9b; font-size:30px; letter-spacing:10px; padding:12px; border-radius:4px; text-shadow:0 0 8px #41ff9b; min-height:58px; }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:14px; }
+  .pad button { padding:14px 0; font-size:20px; font-family:inherit; background:#24243a; color:var(--ink); border:1px solid #3c3c55; border-radius:6px; cursor:pointer; }
+  .pad button:active { background:#3a3a5c; }
+  .msg { margin-top:12px; font-size:13px; min-height:36px; color:#a99fd0; }
+  .shake { animation:shake .35s; }
+  @keyframes shake { 25%{transform:translateX(-8px)} 50%{transform:translateX(8px)} 75%{transform:translateX(-4px)} }
+  .unlocked { color:var(--neon); text-shadow:0 0 10px var(--neon); }
+  @keyframes flicker { 0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:.4} 94%{opacity:1} 97%{opacity:.6} }
+  .flick { animation:flicker 4s infinite; }
+</style>
+</head>
+<body>
+<div class="bar"><span><b>A.R.G. room prototype</b> · placeholder art, the artist's graphics replace each layer</span><span id="prog">Found: 0 / 3</span></div>
+
+<div class="stage">
+<svg class="room" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-label="Interactive room">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b0b3a"/><stop offset="1" stop-color="#5a1650"/></linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15101f"/><stop offset="1" stop-color="#0c0914"/></linearGradient>
+    <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2618"/><stop offset="1" stop-color="#1e130c"/></linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#wall)"/>
+  <!-- window with city -->
+  <rect x="560" y="80" width="560" height="360" fill="url(#sky)" stroke="#2c2340" stroke-width="10"/>
+  <g fill="#0b0716">
+    <rect x="580" y="260" width="60" height="180"/><rect x="650" y="210" width="50" height="230"/><rect x="710" y="290" width="70" height="150"/>
+    <rect x="790" y="170" width="90" height="270"/><rect x="890" y="240" width="50" height="200"/><rect x="950" y="200" width="80" height="240"/><rect x="1040" y="280" width="60" height="160"/>
+  </g>
+  <text x="990" y="232" text-anchor="middle" fill="#ff3fa4" font-size="20" class="flick" font-family="Courier New">HALCYON</text>
+  <line x1="840" y1="80" x2="840" y2="440" stroke="#2c2340" stroke-width="6"/><line x1="560" y1="260" x2="1120" y2="260" stroke="#2c2340" stroke-width="6"/>
+
+  <!-- poster: links out -->
+  <g class="hot" id="poster" tabindex="0" role="button" aria-label="Poster, opens an external site">
+    <rect x="170" y="120" width="250" height="340" fill="#1d1430" stroke="#ff3fa4" stroke-width="3"/>
+    <text x="295" y="190" text-anchor="middle" fill="#ff3fa4" font-size="30" font-family="Courier New" font-weight="bold">HUMANS</text>
+    <text x="295" y="228" text-anchor="middle" fill="#ff3fa4" font-size="30" font-family="Courier New" font-weight="bold">STILL</text>
+    <text x="295" y="266" text-anchor="middle" fill="#ff3fa4" font-size="30" font-family="Courier New" font-weight="bold">PLAY</text>
+    <circle cx="295" cy="350" r="52" fill="none" stroke="#3ff2ff" stroke-width="3"/><circle cx="295" cy="350" r="12" fill="#3ff2ff"/>
+    <text x="295" y="440" text-anchor="middle" fill="#a99fd0" font-size="14" font-family="Courier New">tour.example</text>
+  </g>
+
+  <!-- desk -->
+  <rect x="80" y="610" width="1440" height="40" fill="#4a3020"/>
+  <rect x="80" y="650" width="1440" height="250" fill="url(#desk)"/>
+
+  <!-- radio -->
+  <g class="hot" id="radio" tabindex="0" role="button" aria-label="Radio">
+    <rect x="200" y="470" width="300" height="140" rx="16" fill="#5a3a22" stroke="#a87c50" stroke-width="3"/>
+    <rect x="222" y="492" width="150" height="96" rx="8" fill="#2b1d14"/>
+    <g stroke="#a87c50" stroke-width="2">
+      <line x1="234" y1="506" x2="360" y2="506"/><line x1="234" y1="522" x2="360" y2="522"/><line x1="234" y1="538" x2="360" y2="538"/><line x1="234" y1="554" x2="360" y2="554"/><line x1="234" y1="570" x2="360" y2="570"/>
+    </g>
+    <rect x="390" y="494" width="92" height="34" rx="4" fill="#120c08"/>
+    <text id="minifreq" x="436" y="518" text-anchor="middle" fill="#ffb347" font-size="16" font-family="Courier New">OFF</text>
+    <circle cx="412" cy="568" r="18" fill="#3b2616" stroke="#a87c50" stroke-width="2"/><circle cx="460" cy="568" r="18" fill="#3b2616" stroke="#a87c50" stroke-width="2"/>
+    <line x1="450" y1="470" x2="530" y2="380" stroke="#a87c50" stroke-width="3"/>
+  </g>
+
+  <!-- newspaper stack -->
+  <g class="hot" id="paper" tabindex="0" role="button" aria-label="Old newspaper">
+    <rect x="660" y="575" width="260" height="40" fill="#cfc4a8" transform="rotate(-4 790 595)"/>
+    <rect x="670" y="560" width="250" height="40" fill="#e8dfc8" transform="rotate(3 795 580)"/>
+    <text x="795" y="588" text-anchor="middle" fill="#1c1810" font-size="15" font-family="Georgia" font-weight="bold" transform="rotate(3 795 580)">THE MERIDIAN DAILY</text>
+  </g>
+
+  <!-- lockbox -->
+  <g class="hot" id="box" tabindex="0" role="button" aria-label="Locked box">
+    <rect x="1120" y="490" width="230" height="120" rx="6" fill="#22222f" stroke="#55557a" stroke-width="3"/>
+    <rect x="1140" y="510" width="110" height="40" rx="3" fill="#031a12"/>
+    <text id="boxscreen" x="1195" y="537" text-anchor="middle" fill="#41ff9b" font-size="18" font-family="Courier New">LOCKED</text>
+    <circle cx="1305" cy="550" r="24" fill="#33334a" stroke="#77779a" stroke-width="3"/>
+    <rect x="1140" y="565" width="110" height="28" rx="3" fill="#2c2c40"/>
+  </g>
+</svg>
+</div>
+<div class="hint" id="hint">Click things in the room. Something here is locked.</div>
+
+<!-- radio modal -->
+<div class="modal" id="mRadio"><button class="close" data-close>&times;</button>
+  <div class="radio">
+    <div class="dial"><div class="freq" id="freq">--.-</div><div class="station" id="station">Turn it on</div></div>
+    <div class="ctrls">
+      <button class="knob" id="prev" aria-label="Previous channel">&lsaquo;</button>
+      <div class="bars" id="bars"></div>
+      <button class="power" id="power">POWER</button>
+      <button class="knob" id="next" aria-label="Next channel">&rsaquo;</button>
+    </div>
+  </div>
+</div>
+
+<!-- newspaper modal -->
+<div class="modal" id="mPaper"><button class="close" data-close>&times;</button>
+  <div class="paper">
+    <div class="page" id="p2" style="z-index:1">
+      <div class="mast">THE MERIDIAN DAILY</div><div class="date">Page 2 · Classifieds</div>
+      <h2>City council approves silence ordinance</h2>
+      <p>Live music in public squares will need a Halcyon license from next month. Street players say the fee is higher than a month of rent.</p>
+      <div class="classified"><b>LOST:</b> my grandfather's cassette, the one with the songs they took off the air. The box it sits in only opens for the station that never sleeps. Reward.</div>
+      <div class="classified"><b>WANTED:</b> anyone who still remembers how a guitar sounds in a room. Ask for M. at the record shop.</div>
+      <button class="turn back" id="back">&lsaquo; front page</button>
+    </div>
+    <div class="page" id="p1" style="z-index:2">
+      <div class="mast">THE MERIDIAN DAILY</div><div class="date">Late edition · Price: 2 credits</div>
+      <h2>Halcyon buys the last record label</h2>
+      <p>Victor Vale's company closed the deal at midnight. Every human-made song in the catalog will be "retired" and replaced by tracks written by Halcyon's systems.</p>
+      <p>"People won't notice the difference," Vale told reporters. Outside, a crowd sang the old songs until the lights went out.</p>
+      <p>Pirate radio stations kept broadcasting through the night. One of them never stopped.</p>
+      <button class="turn" id="turn">turn page &rsaquo;</button>
+    </div>
+  </div>
+</div>
+
+<!-- lock modal -->
+<div class="modal" id="mBox"><button class="close" data-close>&times;</button>
+  <div class="lock" id="lockbox">
+    <div class="screen" id="screen"></div>
+    <div class="pad" id="pad"></div>
+    <div class="msg" id="msg">4 digits.</div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const found = new Set(JSON.parse(localStorage.getItem('arg-found') || '[]'));
+function mark(k) { found.add(k); localStorage.setItem('arg-found', JSON.stringify([...found])); $('#prog').textContent = 'Found: ' + found.size + ' / 3'; }
+$('#prog').textContent = 'Found: ' + found.size + ' / 3';
+function open(id) { $(id).classList.add('on'); }
+document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => b.parentElement.classList.remove('on'));
+document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) m.classList.remove('on'); }));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.modal.on').forEach((m) => m.classList.remove('on')); });
+function hot(id, fn) { const el = document.getElementById(id); el.onclick = fn; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }; }
+
+/* external link */
+hot('poster', () => { mark('poster'); window.open('https://marinasdearaujo.github.io/moove-cases/', '_blank', 'noopener'); });
+
+/* newspaper with page turn */
+hot('paper', () => { mark('paper'); open('#mPaper'); });
+$('#turn').onclick = () => { $('#p1').classList.add('turned'); setTimeout(() => { $('#p1').style.zIndex = 0; }, 350); };
+$('#back').onclick = () => { $('#p1').style.zIndex = 2; requestAnimationFrame(() => $('#p1').classList.remove('turned')); };
+
+/* radio: channels generated live with Web Audio (the real site streams the album tracks) */
+const CH = [
+  { f: '88.1', name: 'HUMAN RADIO · live from the basement', notes: [220, 277, 330, 440, 330, 277], type: 'triangle', step: 0.22 },
+  { f: '96.5', name: 'HALCYON FM · approved music only', notes: [440, 440, 440, 440], type: 'sine', step: 0.5 },
+  { f: '104.7', name: 'THE STATION THAT NEVER SLEEPS', notes: [110, 0, 165, 0, 147, 0, 98, 0], type: 'sawtooth', step: 0.35 },
+];
+let ac, gain, timer, ch = 0, on = false, analyser;
+for (let i = 0; i < 12; i++) $('#bars').appendChild(document.createElement('i'));
+function audio() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  gain = ac.createGain(); gain.gain.value = 0.12;
+  analyser = ac.createAnalyser(); analyser.fftSize = 64;
+  gain.connect(analyser); analyser.connect(ac.destination);
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  (function draw() { analyser.getByteFrequencyData(data); document.querySelectorAll('#bars i').forEach((b, i) => b.style.height = (4 + data[i + 2] / 8) + 'px'); requestAnimationFrame(draw); })();
+}
+function staticBurst() {
+  const len = ac.sampleRate * 0.35, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const s = ac.createBufferSource(); s.buffer = buf; s.connect(gain); s.start();
+}
+function play() {
+  clearInterval(timer);
+  const c = CH[ch]; let i = 0;
+  $('#freq').textContent = c.f; $('#station').textContent = c.name; $('#minifreq').textContent = c.f;
+  staticBurst();
+  setTimeout(() => {
+    timer = setInterval(() => {
+      const n = c.notes[i++ % c.notes.length]; if (!n || !on) return;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = c.type; o.frequency.value = n;
+      g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.6, ac.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + c.step * 0.95);
+      o.connect(g); g.connect(gain); o.start(); o.stop(ac.currentTime + c.step);
+    }, c.step * 1000);
+  }, 350);
+}
+hot('radio', () => { mark('radio'); open('#mRadio'); });
+$('#power').onclick = () => {
+  audio(); on = !on;
+  if (on) { ac.resume(); play(); } else { clearInterval(timer); $('#freq').textContent = '--.-'; $('#station').textContent = 'Off'; $('#minifreq').textContent = 'OFF'; }
+};
+$('#next').onclick = () => { if (!on) return; ch = (ch + 1) % CH.length; play(); };
+$('#prev').onclick = () => { if (!on) return; ch = (ch + CH.length - 1) % CH.length; play(); };
+
+/* locked box: the code is in the newspaper + radio */
+const CODE = '1047'; let entry = '';
+['1','2','3','4','5','6','7','8','9','C','0','OK'].forEach((k) => {
+  const b = document.createElement('button'); b.textContent = k; b.onclick = () => key(k); $('#pad').appendChild(b);
+});
+function key(k) {
+  if (k === 'C') entry = '';
+  else if (k === 'OK') return check();
+  else if (entry.length < 4) entry += k;
+  $('#screen').textContent = entry.padEnd(4, '_');
+}
+function check() {
+  if (entry === CODE) {
+    $('#screen').innerHTML = '<span class="unlocked">OPEN</span>';
+    $('#msg').innerHTML = 'Inside: a cassette labeled <b>"Track 01: The Last Human Song"</b>. On the real site this is where a hidden track or the next clue unlocks.';
+    $('#boxscreen').textContent = 'OPEN'; localStorage.setItem('arg-open', '1');
+    $('#hint').textContent = 'You opened the box. The real game keeps going from here.';
+  } else {
+    $('#lockbox').classList.remove('shake'); void $('#lockbox').offsetWidth; $('#lockbox').classList.add('shake');
+    $('#msg').textContent = 'Wrong code. Maybe the newspaper knows something.'; entry = ''; $('#screen').textContent = '____';
+  }
+}
+hot('box', () => { open('#mBox'); entry = ''; $('#screen').textContent = localStorage.getItem('arg-open') ? 'OPEN' : '____'; });
+if (localStorage.getItem('arg-open')) $('#boxscreen').textContent = 'OPEN';
+</script>
+</body>
+</html>
